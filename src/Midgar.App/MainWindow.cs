@@ -27,7 +27,12 @@ internal sealed class MainWindow : Window
     private readonly List<IView> _stack = [];
     private readonly Grid _host = new();
     private readonly Button _back;
-    private readonly TextBlock _titleText = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _titleText = new()
+    {
+        VerticalAlignment = VerticalAlignment.Center,
+        TextWrapping = TextWrapping.NoWrap,
+        TextTrimming = TextTrimming.CharacterEllipsis,
+    };
     private readonly AutoSuggestBox _search;
     private readonly InfoBar _info = new()
     {

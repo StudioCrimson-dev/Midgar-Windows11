@@ -18,13 +18,13 @@ internal static class BookDialog
         var desc = new TextBox
         {
             Header = "Description (optional)",
-            Text = book?.Description ?? "",
             PlaceholderText = "What is this book about?",
-            AcceptsReturn = true,
+            AcceptsReturn = true,                  // before Text, or multi-line text is cut off
             TextWrapping = TextWrapping.Wrap,
             Height = 140,
             MaxLength = 1000,
         };
+        desc.Text = book?.Description ?? "";
         ScrollViewer.SetVerticalScrollBarVisibility(desc, ScrollBarVisibility.Auto);
 
         var coverHost = new Border { Width = 132, Height = 198 };

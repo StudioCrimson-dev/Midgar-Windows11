@@ -46,8 +46,14 @@ internal static class SmokeTest
     private static async Task StepAsync(int n, string name, Func<Task> action)
     {
         Log($"step {n}: {name}");
+        var before = ReaderView.LastLoaded;
         await action();
-        await Task.Delay(3500);                     // let WebView2 and images render
+        if (name is "reader" or "preview" or "back to book")
+        {
+            for (var i = 0; i < 40 && ReaderView.LastLoaded == before; i++) await Task.Delay(250);
+            Log(ReaderView.LastLoaded == before ? "  page did not finish loading within 10 s" : "  page loaded");
+        }
+        await Task.Delay(2500);                     // let rendering settle
         File.WriteAllText(Path.Combine(Dir, $"step-{n}.ready"), name);
         var done = Path.Combine(Dir, $"step-{n}.done");
         for (var i = 0; i < 240 && !File.Exists(done); i++) await Task.Delay(500);

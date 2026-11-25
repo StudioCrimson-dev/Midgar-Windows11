@@ -84,7 +84,7 @@ internal sealed partial class EditorView : IView
         format.PrimaryCommands.Add(new AppBarSeparator());
         Cmd("\uE9B2", "Quote", () => LinePrefix("> "));
         Cmd("\uE8FD", "Bulleted list", () => LinePrefix("- "));
-        Cmd("\uE9D5", "Numbered list", () => LinePrefix("1. "));
+        Cmd("", "Numbered list", () => LinePrefix("1. "), "1.");
         Cmd("\uE738", "Scene break", () => InsertBlock("---"));
         format.PrimaryCommands.Add(new AppBarSeparator());
         Cmd("\uE71B", "Link (Ctrl+K)", InsertLink);
@@ -117,9 +117,9 @@ internal sealed partial class EditorView : IView
         _info.Checked += (_, _) => MarkDirty();
         _info.Unchecked += (_, _) => MarkDirty();
 
+        // AcceptsReturn must be set before Text: a single-line TextBox drops everything after the first line break.
         _text = new TextBox
         {
-            Text = chapter?.Content ?? "",
             AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
             IsSpellCheckEnabled = true,
@@ -131,6 +131,7 @@ internal sealed partial class EditorView : IView
             Padding = new Thickness(0, 12, 0, 160),
             AllowDrop = true,
         };
+        _text.Text = chapter?.Content ?? "";
         ScrollViewer.SetVerticalScrollBarVisibility(_text, ScrollBarVisibility.Auto);
         _text.TextChanged += (_, _) => { MarkDirty(); UpdateStatus(); };
         _text.Paste += OnPaste;
@@ -200,6 +201,8 @@ internal sealed partial class EditorView : IView
     public void OnShown() => _win.RefreshTitle();
 
     public void ShowPreview() => _tabs.SelectedItem = _tabs.Items[1];
+
+    public ReaderView Preview => _preview;
 
     // ── state ────────────────────────────────────────────────────
     private static string Normalize(string s) => s.Replace("\r\n", "\n").Replace('\r', '\n');

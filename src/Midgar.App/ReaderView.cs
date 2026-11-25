@@ -29,6 +29,9 @@ internal sealed class ReaderView : Grid
     private (string Eyebrow, string Title, string Body, string? Prev, string? Next)? _last;
 
     public Action<string>? OnPager { get; set; }
+
+    /// <summary>When any reader last finished loading a page (UTC); used by the CI smoke test.</summary>
+    public static DateTime LastLoaded { get; private set; }
     public double Zoom { get; private set; }
     public string Family { get; private set; }
 
@@ -63,9 +66,11 @@ internal sealed class ReaderView : Grid
             var options = env.CreateCoreWebView2ControllerOptions();
             options.IsInPrivateModeEnabled = true;
             await _web.EnsureCoreWebView2Async(env, options);
+            Diagnostics.Log($"reader: WebView2 {env.BrowserVersionString} ready");
         }
         catch (Exception err) when (err is not OutOfMemoryException)
         {
+            Diagnostics.Log($"reader: WebView2 failed to start: {err}");
             Children.Clear();
             Children.Add(new TextBlock
             {
@@ -95,6 +100,12 @@ internal sealed class ReaderView : Grid
         core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += (_, e) => e.Response = Serve(core.Environment, e.Request.Uri);
         core.NavigationStarting += OnNavigationStarting;
+        core.NavigationCompleted += (sender, e) =>
+        {
+            LastLoaded = DateTime.UtcNow;
+            if (!e.IsSuccess)
+                Diagnostics.Log($"reader: page failed: {e.WebErrorStatus} (HTTP {e.HttpStatusCode})");
+        };
         core.NewWindowRequested += (_, e) =>
         {
             e.Handled = true;
@@ -110,7 +121,12 @@ internal sealed class ReaderView : Grid
     {
         _html = html;
         if (_web.CoreWebView2 == null) return;      // InitAsync loads it once ready
-        _web.CoreWebView2.Navigate($"{Origin}/chapter/{++_generation}");
+        // Pictures are referenced by URL (served below), so the page itself stays small. NavigateToString
+        // is limited to 2 MB; anything larger (a book-length chapter) goes through the private origin.
+        if (System.Text.Encoding.UTF8.GetByteCount(html) < 1_500_000)
+            _web.NavigateToString(html);
+        else
+            _web.CoreWebView2.Navigate($"{Origin}/chapter/{++_generation}");
     }
 
     /// <summary>Answers every request the page makes. Nothing ever reaches the network.</summary>
@@ -125,12 +141,14 @@ internal sealed class ReaderView : Grid
         if (uri.StartsWith(Origin + "/img/", StringComparison.Ordinal) &&
             _store.GetImage(uri[(Origin.Length + 5)..]) is { } img)
             return Respond(img.Data, img.Mime);
+        Diagnostics.Log($"reader: blocked request {uri}");
         return env.CreateWebResourceResponse(null, 403, "Blocked", "");
     }
 
     private void OnNavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs e)
     {
-        if (!e.IsUserInitiated && e.Uri.StartsWith(Origin + "/chapter/", StringComparison.Ordinal))
+        if (!e.IsUserInitiated && (e.Uri.StartsWith("data:text/html", StringComparison.Ordinal) ||
+                                   e.Uri.StartsWith(Origin + "/chapter/", StringComparison.Ordinal)))
             return;                                 // our own Load()
         e.Cancel = true;
         if (e.Uri.StartsWith("midgar-nav:", StringComparison.Ordinal))
