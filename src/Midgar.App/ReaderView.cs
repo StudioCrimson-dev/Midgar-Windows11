@@ -98,7 +98,10 @@ internal sealed class ReaderView : Grid
         s.IsPinchZoomEnabled = false;
 
         core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
-        core.WebResourceRequested += (_, e) => e.Response = Serve(core.Environment, e.Request.Uri);
+        core.WebResourceRequested += (_, e) =>
+        {
+            if (Serve(core.Environment, e.Request.Uri) is { } response) e.Response = response;
+        };
         core.NavigationStarting += OnNavigationStarting;
         core.NavigationCompleted += (sender, e) =>
         {
@@ -130,8 +133,11 @@ internal sealed class ReaderView : Grid
     }
 
     /// <summary>Answers every request the page makes. Nothing ever reaches the network.</summary>
-    private CoreWebView2WebResourceResponse Serve(CoreWebView2Environment env, string uri)
+    private CoreWebView2WebResourceResponse? Serve(CoreWebView2Environment env, string uri)
     {
+        // The page itself (NavigateToString) and inline data: pictures need no network: let them through.
+        if (uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || uri.StartsWith("about:", StringComparison.OrdinalIgnoreCase))
+            return null;
         CoreWebView2WebResourceResponse Respond(byte[] body, string mime) =>
             env.CreateWebResourceResponse(new MemoryStream(body).AsRandomAccessStream(), 200, "OK",
                 $"Content-Type: {mime}\nCache-Control: no-store\nContent-Security-Policy: {Csp}");
