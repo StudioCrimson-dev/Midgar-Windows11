@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.22621.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <RootNamespace>Midgar</RootNamespace>
+    <AssemblyName>Midgar</AssemblyName>
+    <Version>2.0.0</Version>
+    <Product>Midgar</Product>
+    <Company>Studio Crimson</Company>
+    <Description>A private, offline personal library for writing and reading your own books</Description>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+
+    <!-- WinUI 3, unpackaged and fully self-contained: testers need nothing pre-installed. -->
+    <UseWinUI>true</UseWinUI>
+    <!-- Load the resource/MSIX build tasks from NuGet instead of a Visual Studio install, so `dotnet publish` works. -->
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <PublishReadyToRun>true</PublishReadyToRun>
+
+    <!-- The UI is built in C# (no .xaml files), so Program.cs provides Main. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Midgar.ico</ApplicationIcon>
+    <!-- Lets the C# compile step run on Linux for quick checks (scripts/check-compile.sh). -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250108002" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.1742" />
+  </ItemGroup>
+  <!-- The XAML compiler only runs on Windows; the Linux type-check uses a stand-in (see App.cs). -->
+  <PropertyGroup Condition="'$(OS)' != 'Windows_NT'">
+    <DefineConstants>$(DefineConstants);MIDGAR_NO_XAML_COMPILER</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(OS)' != 'Windows_NT'">
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Remove="App.xaml" />
+    <None Include="App.xaml" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Midgar.Core\Midgar.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Assets\Midgar.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Midgar.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

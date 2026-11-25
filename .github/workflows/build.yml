@@ -1,0 +1,144 @@
+name: Build
+
+# Builds on GitHub's Windows machines: runs the tests, publishes the app, walks through it
+# with a screenshot of each screen, and produces an installer + portable zip.
+# Pushing a tag like v2.0.0 also publishes a GitHub Release with those files.
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write   # only used to create a Release when a v* tag is pushed
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Version
+        id: v
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") { $v = "${{ github.ref_name }}".TrimStart("v") }
+          else { $v = "2.0.0-dev.${{ github.run_number }}" }
+          $n = ($v -split "-")[0] + ".0"
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "numeric=$n" >> $env:GITHUB_OUTPUT
+
+      - name: Test (core library + Arch interop)
+        run: dotnet test tests/Midgar.Core.Tests -c Release
+
+      - name: Publish app
+        run: dotnet publish src/Midgar.App/Midgar.App.csproj -c Release -p:Platform=x64 -p:Version=${{ steps.v.outputs.numeric }} -o publish
+
+      - name: Smoke test (launch, visit every screen, screenshot)
+        shell: pwsh
+        run: |
+          $data = Join-Path $env:RUNNER_TEMP "midgar-smoke"
+          New-Item -ItemType Directory -Force $data, shots | Out-Null
+          $env:MIDGAR_DATA_DIR = $data
+          $env:MIDGAR_SMOKE = "1"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot([string]$name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("shots\$name.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            # Also print a compact JPEG into the log, so the screenshot can be read from the log alone.
+            $jpg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq "image/jpeg" }
+            $ep = New-Object System.Drawing.Imaging.EncoderParameters 1
+            $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 55L
+            $ms = New-Object System.IO.MemoryStream
+            $bmp.Save($ms, $jpg, $ep)
+            $b64 = [Convert]::ToBase64String($ms.ToArray())
+            Write-Host "=====SHOT-BEGIN $name====="
+            for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Host $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
+            Write-Host "=====SHOT-END $name====="
+            $g.Dispose(); $bmp.Dispose(); $ms.Dispose()
+          }
+          Get-ChildItem publish -File | Where-Object { $_.Extension -in ".pri", ".exe", ".xbf" -or $_.Name -like "Microsoft.UI.Xaml*" -or $_.Name -like "*WebView2*" } | Format-Table Name, Length
+          $p = Start-Process publish\Midgar.exe -PassThru
+          $names = "1-library", "2-reader", "3-editor", "4-preview", "5-back-to-book", "6-search"
+          try {
+            for ($n = 1; $n -le $names.Count; $n++) {
+              $deadline = (Get-Date).AddSeconds(120)
+              while (-not (Test-Path "$data\step-$n.ready")) {
+                if (Test-Path "$data\smoke-failed") { Shot "failed"; throw (Get-Content -Raw "$data\smoke-failed") }
+                if ($p.HasExited) { Shot "exited"; throw "Midgar exited early (exit code $($p.ExitCode))" }
+                if ((Get-Date) -gt $deadline) { Shot "timeout-$n"; throw "Timed out waiting for step $n" }
+                Start-Sleep -Milliseconds 500
+              }
+              Shot $names[$n - 1]
+              New-Item "$data\step-$n.done" | Out-Null
+            }
+            $deadline = (Get-Date).AddSeconds(30)
+            while (-not (Test-Path "$data\smoke-finished") -and (Get-Date) -lt $deadline) {
+              if (Test-Path "$data\smoke-failed") { throw (Get-Content -Raw "$data\smoke-failed") }
+              Start-Sleep -Milliseconds 500
+            }
+            if (-not (Test-Path "$data\smoke-finished")) { throw "Smoke test did not finish" }
+            if ($p.HasExited) { throw "Midgar exited (exit code $($p.ExitCode))" }
+            Write-Host "Smoke test passed"
+          }
+          finally {
+            Write-Host "----- resource index files in publish -----"
+            Get-ChildItem publish -Filter *.pri | ForEach-Object { Write-Host "$($_.Name)  $($_.Length) bytes" }
+            Write-Host "----- midgar.log -----"
+            if (Test-Path "$data\midgar.log") { Get-Content "$data\midgar.log" } else { Write-Host "(no log written)" }
+            Get-WinEvent -FilterHashtable @{ LogName = "Application"; StartTime = (Get-Date).AddMinutes(-5) } -ErrorAction SilentlyContinue |
+              Where-Object { $_.ProviderName -in "Application Error", ".NET Runtime" } | Select-Object -First 3 | ForEach-Object { Write-Host $_.Message }
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          }
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots/*.png
+          retention-days: 14
+
+      - name: Portable zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          Compress-Archive -Path publish\* -DestinationPath "artifacts\Midgar-${{ steps.v.outputs.version }}-x64-portable.zip"
+
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc /Q "/DAppVersion=${{ steps.v.outputs.version }}" "/DNumericVersion=${{ steps.v.outputs.numeric }}" installer\Midgar.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed ($LASTEXITCODE)" }
+
+      - name: Upload installer and portable zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: Midgar-${{ steps.v.outputs.version }}-x64
+          path: artifacts/*
+          retention-days: 30
+
+      - name: Publish release (tags only)
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true

@@ -1,0 +1,9 @@
+bin/
+obj/
+publish/
+artifacts/
+shots/
+*.user
+.vs/
+TestResults/
+__pycache__/
