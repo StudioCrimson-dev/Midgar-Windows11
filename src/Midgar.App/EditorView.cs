@@ -128,7 +128,7 @@ internal sealed partial class EditorView : IView
             FontSize = 17,
             BorderThickness = new Thickness(0),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-            Padding = new Thickness(0, 12, 0, 160),
+            Padding = new Thickness(0, 12, 0, 12),
             AllowDrop = true,
         };
         _text.Text = chapter?.Content ?? "";
