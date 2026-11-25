@@ -17,6 +17,8 @@
 
     <!-- WinUI 3, unpackaged and fully self-contained: testers need nothing pre-installed. -->
     <UseWinUI>true</UseWinUI>
+    <!-- Load the resource/MSIX build tasks from NuGet instead of a Visual Studio install, so `dotnet publish` works. -->
+    <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
