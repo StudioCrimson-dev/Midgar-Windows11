@@ -10,8 +10,6 @@ namespace Midgar;
 /// <summary>Lookups into the Fluent (WinUI) resource set.</summary>
 internal static class Theme
 {
-    public static ResourceDictionary Build() => [];
-
     // Lookups never throw: a missing resource degrades the look, never crashes the app.
     private static object? Find(string key) =>
         Application.Current.Resources.TryGetValue(key, out var v) ? v : null;

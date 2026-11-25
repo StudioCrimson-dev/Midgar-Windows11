@@ -1,17 +1,14 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Markup;
 using Midgar.Core;
 
 namespace Midgar;
 
 /// <summary>
-/// The application. The UI is built in C#, so App supplies the WinUI control metadata that
-/// a XAML-generated App would normally provide.
+/// The application. App.xaml loads the Fluent control styles; everything else is built in C#.
 /// </summary>
-public sealed class App : Application, IXamlMetadataProvider
+public sealed partial class App : Application
 {
-    private readonly Microsoft.UI.Xaml.XamlTypeInfo.XamlControlsXamlMetaDataProvider _controls = new();
     private MainWindow? _window;
 
     public static new App? Current { get; private set; }
@@ -19,6 +16,7 @@ public sealed class App : Application, IXamlMetadataProvider
 
     public App()
     {
+        InitializeComponent();
         Current = this;
         UnhandledException += (_, e) =>
         {
@@ -43,9 +41,6 @@ public sealed class App : Application, IXamlMetadataProvider
 
     private void Launch()
     {
-        Diagnostics.Log("loading Fluent resources");
-        Resources.MergedDictionaries.Add(new XamlControlsResources());
-        Resources.MergedDictionaries.Add(Theme.Build());
         Diagnostics.Log("opening library");
 
         try
@@ -97,9 +92,14 @@ public sealed class App : Application, IXamlMetadataProvider
         };
         w.Activate();
     }
-
-    // ── IXamlMetadataProvider ───────────────────────────────────
-    public IXamlType GetXamlType(Type type) => _controls.GetXamlType(type);
-    public IXamlType GetXamlType(string fullName) => _controls.GetXamlType(fullName);
-    public XmlnsDefinition[] GetXmlnsDefinitions() => _controls.GetXmlnsDefinitions();
 }
+
+#if MIDGAR_NO_XAML_COMPILER
+// Stand-in for the code the XAML compiler generates from App.xaml. Used only for the Linux/macOS
+// type-check (scripts/check-compile.sh); real builds on Windows compile App.xaml.
+public sealed partial class App
+{
+    private void InitializeComponent() =>
+        Resources.MergedDictionaries.Add(new Microsoft.UI.Xaml.Controls.XamlControlsResources());
+}
+#endif

@@ -98,6 +98,8 @@ jobs:
             Write-Host "Smoke test passed"
           }
           finally {
+            Write-Host "----- resource index files in publish -----"
+            Get-ChildItem publish -Filter *.pri | ForEach-Object { Write-Host "$($_.Name)  $($_.Length) bytes" }
             Write-Host "----- midgar.log -----"
             if (Test-Path "$data\midgar.log") { Get-Content "$data\midgar.log" } else { Write-Host "(no log written)" }
             Get-WinEvent -FilterHashtable @{ LogName = "Application"; StartTime = (Get-Date).AddMinutes(-5) } -ErrorAction SilentlyContinue |
