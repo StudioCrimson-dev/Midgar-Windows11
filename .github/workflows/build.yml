@@ -61,8 +61,19 @@ jobs:
             $g = [System.Drawing.Graphics]::FromImage($bmp)
             $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
             $bmp.Save("shots\$name.png", [System.Drawing.Imaging.ImageFormat]::Png)
-            $g.Dispose(); $bmp.Dispose()
+            # Also print a compact JPEG into the log, so the screenshot can be read from the log alone.
+            $jpg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq "image/jpeg" }
+            $ep = New-Object System.Drawing.Imaging.EncoderParameters 1
+            $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 55L
+            $ms = New-Object System.IO.MemoryStream
+            $bmp.Save($ms, $jpg, $ep)
+            $b64 = [Convert]::ToBase64String($ms.ToArray())
+            Write-Host "=====SHOT-BEGIN $name====="
+            for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Host $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
+            Write-Host "=====SHOT-END $name====="
+            $g.Dispose(); $bmp.Dispose(); $ms.Dispose()
           }
+          Get-ChildItem publish -File | Where-Object { $_.Extension -in ".pri", ".exe", ".xbf" -or $_.Name -like "Microsoft.UI.Xaml*" -or $_.Name -like "*WebView2*" } | Format-Table Name, Length
           $p = Start-Process publish\Midgar.exe -PassThru
           $names = "1-library", "2-reader", "3-editor", "4-preview", "5-back-to-book", "6-search"
           try {
@@ -87,7 +98,10 @@ jobs:
             Write-Host "Smoke test passed"
           }
           finally {
-            if (Test-Path "$data\smoke.log") { Get-Content "$data\smoke.log" }
+            Write-Host "----- midgar.log -----"
+            if (Test-Path "$data\midgar.log") { Get-Content "$data\midgar.log" } else { Write-Host "(no log written)" }
+            Get-WinEvent -FilterHashtable @{ LogName = "Application"; StartTime = (Get-Date).AddMinutes(-5) } -ErrorAction SilentlyContinue |
+              Where-Object { $_.ProviderName -in "Application Error", ".NET Runtime" } | Select-Object -First 3 | ForEach-Object { Write-Host $_.Message }
             if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
           }
 

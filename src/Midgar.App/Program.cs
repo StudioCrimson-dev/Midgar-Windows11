@@ -14,6 +14,7 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        Diagnostics.Start();
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
         var main = AppInstance.FindOrRegisterForKey("StudioCrimson.Midgar.Main");
@@ -26,12 +27,22 @@ public static class Program
         }
         main.Activated += (_, _) => App.Current?.BringToFront();
 
-        Application.Start(p =>
+        try
         {
-            var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
-            SynchronizationContext.SetSynchronizationContext(context);
-            _ = new App();
-        });
+            Application.Start(p =>
+            {
+                var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
+                SynchronizationContext.SetSynchronizationContext(context);
+                Diagnostics.Log("creating App");
+                _ = new App();
+            });
+        }
+        catch (Exception err)
+        {
+            Diagnostics.Log($"FATAL (Application.Start): {err}");
+            throw;
+        }
+        Diagnostics.Log("exited normally");
         return 0;
     }
 }

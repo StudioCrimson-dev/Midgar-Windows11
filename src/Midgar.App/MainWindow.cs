@@ -114,6 +114,7 @@ internal sealed class MainWindow : Window
         titleBar.Children.Add(_search);
         titleBar.Children.Add(drag2);
 
+        Diagnostics.Log("title bar built");
         // ── layout ──
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -139,7 +140,9 @@ internal sealed class MainWindow : Window
 
         _infoTimer = new DispatcherQueueTimerWrapper(DispatcherQueue, TimeSpan.FromSeconds(4), () => _info.IsOpen = false);
         AppWindow.Closing += OnClosing;
+        Diagnostics.Log("showing library");
         Navigate(new LibraryView(this));
+        Diagnostics.Log("library shown");
         if (SmokeTest.Enabled)
         {
             if (AppWindow.Presenter is OverlappedPresenter op) op.Maximize();

@@ -14,8 +14,7 @@ internal static class SmokeTest
 
     private static string Dir => AppPaths.DataDir;
 
-    private static void Log(string message) =>
-        File.AppendAllText(Path.Combine(Dir, "smoke.log"), $"{DateTime.Now:HH:mm:ss.fff} {message}{Environment.NewLine}");
+    private static void Log(string message) => Diagnostics.Log("smoke: " + message);
 
     public static async void Run(MainWindow win)
     {

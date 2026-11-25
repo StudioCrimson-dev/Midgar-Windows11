@@ -22,6 +22,7 @@ public sealed class App : Application, IXamlMetadataProvider
         Current = this;
         UnhandledException += (_, e) =>
         {
+            Diagnostics.Log($"Unhandled UI exception: {e.Exception}");
             e.Handled = true;
             _window?.ShowMessage($"Something went wrong: {e.Exception.Message}", InfoBarSeverity.Error);
         };
@@ -29,8 +30,23 @@ public sealed class App : Application, IXamlMetadataProvider
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        try
+        {
+            Launch();
+        }
+        catch (Exception err)
+        {
+            Diagnostics.Log($"FATAL (OnLaunched): {err}");
+            throw;
+        }
+    }
+
+    private void Launch()
+    {
+        Diagnostics.Log("loading Fluent resources");
         Resources.MergedDictionaries.Add(new XamlControlsResources());
         Resources.MergedDictionaries.Add(Theme.Build());
+        Diagnostics.Log("opening library");
 
         try
         {
@@ -51,9 +67,11 @@ public sealed class App : Application, IXamlMetadataProvider
             System.Diagnostics.Debug.WriteLine($"midgar: housekeeping skipped: {err.Message}");
         }
 
+        Diagnostics.Log("creating window");
         _window = new MainWindow(Store);
         _window.Closed += (_, _) => Store.Dispose();
         _window.Activate();
+        Diagnostics.Log("window shown");
     }
 
     public void BringToFront() => _window?.DispatcherQueue.TryEnqueue(() =>
