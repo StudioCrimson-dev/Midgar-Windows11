@@ -431,12 +431,19 @@ internal sealed class MainWindow : Window
         }, Content.XamlRoot);
     }
 
+    /// <summary>The released version (set from the release tag by CI), e.g. "1.0.0".</summary>
+    public static string AppVersion =>
+        typeof(MainWindow).Assembly
+            .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion
+        ?? typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "";
+
     public async Task ShowAboutAsync()
     {
         var s = Store.Stats();
         var panel = new StackPanel { Spacing = 8, MaxWidth = 420 };
         panel.Children.Add(Ui.Text("A private, offline library for writing and reading your own books.", wrap: TextWrapping.Wrap));
-        panel.Children.Add(Ui.Text($"Version 2.0.0 · Studio Crimson", secondary: true));
+        panel.Children.Add(Ui.Text($"Version {AppVersion} · Studio Crimson", secondary: true));
         panel.Children.Add(new TextBlock
         {
             Text = $"Library: {Store.Path}\nBooks: {s.Books} · Chapters: {s.Chapters} · Pictures: {s.Images}\n" +

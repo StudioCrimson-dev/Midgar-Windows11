@@ -7,6 +7,8 @@
     <RootNamespace>Midgar</RootNamespace>
     <AssemblyName>Midgar</AssemblyName>
     <Version>2.0.0</Version>
+    <!-- Show "1.0.0", not "1.0.0+<commit hash>", in the About dialog. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Midgar</Product>
     <Company>Studio Crimson</Company>
     <Description>A private, offline personal library for writing and reading your own books</Description>
