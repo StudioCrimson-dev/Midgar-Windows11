@@ -6,7 +6,7 @@ name: Build
 on:
   push:
     branches: ["**"]
-    tags: ["v*"]
+    tags: ["v*", "V*", "[0-9]*"]
   pull_request:
   workflow_dispatch:
 
@@ -34,9 +34,20 @@ jobs:
       - name: Version
         id: v
         shell: pwsh
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
-          if ("${{ github.ref_type }}" -eq "tag") { $v = "${{ github.ref_name }}".TrimStart("v") }
-          else { $v = "2.0.0-dev.${{ github.run_number }}" }
+          # Release tags may be written v1.2.3, v.1.2.3, V1.2.3 or 1.2.3 (optionally with -beta.1 etc).
+          if ($env:REF_TYPE -eq "tag") {
+            $v = $env:REF_NAME -replace '^[vV]\.?', ''
+            if ($v -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+              Write-Error "Release tag '$($env:REF_NAME)' isn't a version number. Use a tag like v1.0.0."
+              exit 1
+            }
+          }
+          else { $v = "2.0.0-dev.$($env:RUN_NUMBER)" }
           $n = ($v -split "-")[0] + ".0"
           "version=$v" >> $env:GITHUB_OUTPUT
           "numeric=$n" >> $env:GITHUB_OUTPUT
@@ -45,7 +56,7 @@ jobs:
         run: dotnet test tests/Midgar.Core.Tests -c Release
 
       - name: Publish app
-        run: dotnet publish src/Midgar.App/Midgar.App.csproj -c Release -p:Platform=x64 -p:Version=${{ steps.v.outputs.numeric }} -o publish
+        run: dotnet publish src/Midgar.App/Midgar.App.csproj -c Release -p:Platform=x64 -p:Version=${{ steps.v.outputs.numeric }} -p:InformationalVersion=${{ steps.v.outputs.version }} -o publish
 
       - name: Smoke test (launch, visit every screen, screenshot)
         shell: pwsh
