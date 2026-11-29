@@ -444,6 +444,8 @@ internal sealed class MainWindow : Window
         var panel = new StackPanel { Spacing = 8, MaxWidth = 420 };
         panel.Children.Add(Ui.Text("A private, offline library for writing and reading your own books.", wrap: TextWrapping.Wrap));
         panel.Children.Add(Ui.Text($"Version {AppVersion} · Studio Crimson", secondary: true));
+        panel.Children.Add(Ui.Text("Free software under the GNU General Public License, version 3 or later. " +
+                                   "It comes with absolutely no warranty.", secondary: true, wrap: TextWrapping.Wrap));
         panel.Children.Add(new TextBlock
         {
             Text = $"Library: {Store.Path}\nBooks: {s.Books} · Chapters: {s.Chapters} · Pictures: {s.Images}\n" +

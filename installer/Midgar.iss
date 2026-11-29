@@ -32,6 +32,7 @@ SetupIconFile=..\src\Midgar.App\Assets\Midgar.ico
 UninstallDisplayIcon={app}\Midgar.exe
 UninstallDisplayName=Midgar
 WizardStyle=modern
+LicenseFile=..\LICENSE
 Compression=lzma2/max
 SolidCompression=yes
 CloseApplications=yes
@@ -40,6 +41,7 @@ CloseApplications=yes
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
