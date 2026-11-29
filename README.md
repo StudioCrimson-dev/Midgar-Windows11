@@ -1,7 +1,7 @@
 # Midgar for Windows 11
 
 A quiet, private place to write and read your own books — the Windows 11
-edition of [Midgar](https://github.com/StudioCrimson-dev/The-Library), built
+edition of [Midgar](https://github.com/StudioCrimson-dev/Midgar), built
 as a native WinUI 3 app with Mica, Fluent controls and light/dark mode.
 
 Organise long-form writing into books and chapters, write in Markdown with
@@ -31,6 +31,33 @@ it anywhere and run `Midgar.exe`.
 Requirements: Windows 11 (Windows 10 version 2004 or newer also works), x64 or
 ARM64 PC (ARM runs the x64 build through Windows' built-in emulation). Nothing
 else needs to be installed.
+
+## Updating
+
+Midgar never checks for updates by itself (it makes no network connections),
+so updating is a quick manual step. Your library is never touched by an
+update — it lives in `%LOCALAPPDATA%\Midgar`, separate from the app.
+
+**If you used the installer:**
+
+1. Download the newest `Midgar-Setup-…-x64.exe` from the **Releases** page.
+2. Run it. It recognises the existing installation and upgrades it in place —
+   no need to uninstall first. If Midgar is open, the installer offers to
+   close it (save your chapter first).
+3. As with the first install, SmartScreen may warn about the unsigned
+   installer: **More info → Run anyway**.
+
+**If you use the portable zip:** close Midgar, then replace the old folder with
+the newly extracted one.
+
+To check which version you have, open **⋯ → About Midgar** in the library.
+
+**Get notified about new versions:** on the repository page click
+**Watch → Custom → Releases**. GitHub will then email you when a new release
+is published.
+
+**Optional — before a big update**, make a backup with *Back up library…*
+(`Ctrl+Shift+B`). Midgar also keeps a daily snapshot automatically.
 
 ## Features
 
@@ -130,4 +157,25 @@ itself needs Windows (CI does this on every push).
 
 ## License
 
-None yet — the code is private.
+Midgar is free software, licensed under the **GNU General Public License,
+version 3 or (at your option) any later version** (GPL-3.0-or-later).
+
+```
+Copyright (C) 2026 Studio Crimson
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with
+this program (see `LICENSE`). If not, see <https://www.gnu.org/licenses/>.
+
+The name "Midgar" and the Midgar icon identify the official apps. If you
+distribute a modified version, please give it a different name and icon so
+people can tell it apart from the original.
+```

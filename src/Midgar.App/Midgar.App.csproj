@@ -11,6 +11,7 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Midgar</Product>
     <Company>Studio Crimson</Company>
+    <Copyright>Copyright (C) 2026 Studio Crimson. Licensed under GPL-3.0-or-later.</Copyright>
     <Description>A private, offline personal library for writing and reading your own books</Description>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
