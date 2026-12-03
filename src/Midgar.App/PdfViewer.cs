@@ -98,9 +98,11 @@ internal sealed class PdfViewer : Grid
         };
         core.NavigationStarting += (_, e) =>
         {
-            if (!e.IsUserInitiated && e.Uri.StartsWith(Origin + "/pdf/", StringComparison.Ordinal)) return;
+            // Only our own PDF address may load here. (WebView2 counts the app's own Navigate() calls as
+            // "user initiated", so that flag can't tell them apart from clicked links.)
+            if (e.Uri.StartsWith(Origin + "/pdf/", StringComparison.Ordinal)) return;
             e.Cancel = true;
-            OpenLink(e.Uri);
+            if (e.IsUserInitiated) OpenLink(e.Uri);      // a link clicked in the PDF
         };
         core.NavigationCompleted += (_, e) =>
         {

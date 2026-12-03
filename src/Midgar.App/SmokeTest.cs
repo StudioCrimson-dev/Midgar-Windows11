@@ -22,6 +22,7 @@ internal static class SmokeTest
         {
             Log("smoke test started");
             var (book, chapter) = await SeedAsync(win.Store);
+            var pdf = SeedPdf(win.Store, book);
             win.CurrentView?.OnShown();
 
             await StepAsync(1, "library", () => Task.CompletedTask);
@@ -33,11 +34,11 @@ internal static class SmokeTest
                 if (!await win.GoBackAsync()) throw new InvalidOperationException("editor refused to close");
             });
             await StepAsync(6, "search", () => { win.FocusSearch(); return Task.CompletedTask; });
-            if (SeedPdf(win.Store, book) is { } pdf)
+            if (pdf is { } p)
             {
-                await StepAsync(7, "pdf chapter", () => win.OpenBookAsync(book, pdf.Chapter));
-                await StepAsync(8, "pdf card", () => win.OpenBookAsync(book, pdf.EmbedChapter));
-                await StepAsync(9, "pdf page", () => { win.OpenPdf(pdf.Attachment); return Task.CompletedTask; });
+                await StepAsync(7, "pdf chapter", () => win.OpenBookAsync(book, p.Chapter));
+                await StepAsync(8, "pdf card", () => win.OpenBookAsync(book, p.EmbedChapter));
+                await StepAsync(9, "pdf page", () => { win.OpenPdf(p.Attachment); return Task.CompletedTask; });
             }
             Log("smoke test finished");
             File.WriteAllText(Path.Combine(Dir, "smoke-finished"), "ok");
