@@ -30,6 +30,11 @@ internal sealed class ReaderView : Grid
 
     public Action<string>? OnPager { get; set; }
 
+    /// <summary>Called with the attachment id when an embedded PDF's card is clicked.</summary>
+    public Action<string>? OnOpenPdf { get; set; }
+
+    private static readonly Dictionary<string, (byte[] Png, int Pages)> PdfPreviews = [];
+
     /// <summary>When any reader last finished loading a page (UTC); used by the CI smoke test.</summary>
     public static DateTime LastLoaded { get; private set; }
     public double Zoom { get; private set; }
@@ -47,7 +52,7 @@ internal sealed class ReaderView : Grid
         ActualThemeChanged += (_, _) => Refresh();
     }
 
-    private static async Task<CoreWebView2Environment> EnvironmentAsync()
+    internal static async Task<CoreWebView2Environment> EnvironmentAsync()
     {
         // Unpackaged apps can't write next to the .exe (Program Files), so keep the profile in our data folder.
         return _environment ??= await CoreWebView2Environment.CreateWithOptionsAsync(
@@ -98,9 +103,16 @@ internal sealed class ReaderView : Grid
         s.IsPinchZoomEnabled = false;
 
         core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
-        core.WebResourceRequested += (_, e) =>
+        core.WebResourceRequested += (sender, e) =>
         {
-            if (Serve(core.Environment, e.Request.Uri) is { } response) e.Response = response;
+            var uri = e.Request.Uri;
+            if (uri.StartsWith(Origin + "/pdfpreview/", StringComparison.Ordinal))
+            {
+                var deferral = e.GetDeferral();          // rendering the first page is asynchronous
+                _ = ServePdfPreviewAsync(core.Environment, e, deferral, uri[(Origin.Length + 12)..]);
+                return;
+            }
+            if (Serve(core.Environment, uri) is { } response) e.Response = response;
         };
         core.NavigationStarting += OnNavigationStarting;
         core.NavigationCompleted += (sender, e) =>
@@ -151,6 +163,51 @@ internal sealed class ReaderView : Grid
         return env.CreateWebResourceResponse(null, 403, "Blocked", "");
     }
 
+    /// <summary>First page of an embedded PDF, rendered with Windows' own PDF engine.</summary>
+    private async Task ServePdfPreviewAsync(CoreWebView2Environment env, CoreWebView2WebResourceRequestedEventArgs e,
+                                            Windows.Foundation.Deferral deferral, string id)
+    {
+        try
+        {
+            if (!PdfPreviews.TryGetValue(id, out var preview) && _store.GetImage(id) is { Mime: Attachments.PdfMime } img)
+            {
+                using var input = new MemoryStream(img.Data).AsRandomAccessStream();
+                var doc = await Windows.Data.Pdf.PdfDocument.LoadFromStreamAsync(input);
+                using var page = doc.GetPage(0);
+                using var output = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+                await page.RenderToStreamAsync(output, new Windows.Data.Pdf.PdfPageRenderOptions { DestinationWidth = 480 });
+                var bytes = new byte[output.Size];
+                using (var reader = new Windows.Storage.Streams.DataReader(output.GetInputStreamAt(0)))
+                {
+                    await reader.LoadAsync((uint)output.Size);
+                    reader.ReadBytes(bytes);
+                }
+                preview = (bytes, (int)doc.PageCount);
+                PdfPreviews[id] = preview;
+            }
+            e.Response = preview.Png is { Length: > 0 }
+                ? env.CreateWebResourceResponse(new MemoryStream(preview.Png).AsRandomAccessStream(), 200, "OK",
+                                                "Content-Type: image/png\nCache-Control: no-store")
+                : env.CreateWebResourceResponse(null, 404, "Not found", "");
+        }
+        catch (Exception err) when (err is not OutOfMemoryException)
+        {
+            Diagnostics.Log($"reader: PDF preview failed: {err.Message}");     // password-protected or damaged
+            e.Response = env.CreateWebResourceResponse(null, 404, "Not found", "");
+        }
+        finally
+        {
+            deferral.Complete();
+        }
+    }
+
+    private Markdown.EmbedCard? PdfCard(string id)
+    {
+        if (_store.ImageInfo(id) is not { Mime: Attachments.PdfMime }) return null;
+        var caption = PdfPreviews.TryGetValue(id, out var p) ? $"PDF · {p.Pages} page{(p.Pages == 1 ? "" : "s")} — open" : "PDF — open";
+        return new Markdown.EmbedCard($"{Origin}/pdfpreview/{id}", $"midgar-pdf:{id}", caption);
+    }
+
     private void OnNavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs e)
     {
         if (!e.IsUserInitiated && (e.Uri.StartsWith("data:text/html", StringComparison.Ordinal) ||
@@ -159,6 +216,8 @@ internal sealed class ReaderView : Grid
         e.Cancel = true;
         if (e.Uri.StartsWith("midgar-nav:", StringComparison.Ordinal))
             OnPager?.Invoke(e.Uri["midgar-nav:".Length..]);
+        else if (e.Uri.StartsWith("midgar-pdf:", StringComparison.Ordinal))
+            OnOpenPdf?.Invoke(e.Uri["midgar-pdf:".Length..]);
         else
             OpenExternal(e.Uri);
     }
@@ -175,7 +234,7 @@ internal sealed class ReaderView : Grid
     {
         _last = (eyebrow, title, bodyMd, prevTitle, nextTitle);
         var body = bodyMd.Trim().Length > 0
-            ? Markdown.Render(bodyMd, id => _store.GetImage(id) is null ? null : $"{Origin}/img/{id}")
+            ? Markdown.Render(bodyMd, id => _store.ImageInfo(id) is null ? null : $"{Origin}/img/{id}", PdfCard)
             : "<p class=\"empty\">This chapter is empty.</p>";
         var pager = "";
         if (prevTitle != null || nextTitle != null)
@@ -256,6 +315,11 @@ internal sealed class ReaderView : Grid
             .img-note { display: inline-block; font-family: 'Segoe UI', sans-serif; font-size: .8rem; color: {{dim}};
               border: 1px dashed {{rule}}; border-radius: 6px; padding: .3em .7em; }
             .empty { color: {{dim}}; font-style: italic; }
+            a.embed { display: block; width: fit-content; max-width: 100%; margin: 1.8em auto; padding: 14px 14px 10px;
+              border: 1px solid {{rule}}; border-radius: 12px; background: {{code}}; text-decoration: none; color: inherit; }
+            a.embed img { margin: 0 auto 10px; max-height: 380px; border-radius: 3px; box-shadow: 0 1px 4px rgba(0,0,0,.28); }
+            .embed-caption { display: block; text-align: center; font-family: 'Segoe UI', sans-serif; font-size: .82rem;
+              color: {{accent}}; }
             nav.pager { display: flex; justify-content: space-between; gap: 16px; margin-top: 4rem; padding-top: 1.4rem;
               border-top: 1px solid {{rule}}; font-family: 'Segoe UI', sans-serif; font-size: .9rem; }
             nav.pager a { text-decoration: none; display: flex; flex-direction: column; max-width: 48%; }

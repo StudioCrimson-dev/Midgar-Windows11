@@ -41,6 +41,7 @@ public static class Images
         "image/webp" => ".webp",
         "image/svg+xml" => ".svg",
         "image/bmp" => ".bmp",
+        Attachments.PdfMime => ".pdf",
         _ => ".bin",
     };
 

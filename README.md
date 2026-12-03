@@ -74,6 +74,15 @@ is published.
   (closing the editor or the window always asks).
 - **Pictures** — paste, drag-and-drop or insert; large photos are downscaled
   automatically and stored inside the library.
+- **PDFs** — *Import PDFs…* (`Ctrl+Shift+I` while reading) adds each PDF
+  as its own chapter, tagged `PDF`. The file is stored byte-for-byte inside
+  the library — never converted — and opens in the PDF viewer built into
+  Windows 11 (the Microsoft Edge engine): continuous scrolling, thumbnails
+  and outline, zoom and fit, find, text selection, and working links.
+  *Save a copy…* gives you back the original file; *Open in another app*
+  hands it to your default PDF reader. PDFs can also be inserted into any
+  chapter from the editor; they show up as a card with a preview of the
+  first page — click it to open the PDF.
 - **Search** — the box in the title bar (`Ctrl+F`) searches book titles,
   descriptions, chapter titles and chapter text.
 - **Import / export** — import `.md` files as chapters (select their pictures
@@ -93,6 +102,7 @@ is published.
 | `Ctrl+E`                       | Edit chapter                   |
 | `Ctrl+Shift+N`                 | New chapter                    |
 | `Ctrl+I` (reading)             | Import Markdown into this book |
+| `Ctrl+Shift+I` (reading)       | Import PDFs into this book     |
 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Reader text size               |
 | `F9`                           | Show / hide the chapter list   |
 | `Delete` (chapter list)        | Delete chapter                 |
@@ -100,7 +110,7 @@ is published.
 | `Ctrl+P`                       | Toggle Write / Preview         |
 | `Ctrl+B` / `Ctrl+I` (editor)   | Bold / italic                  |
 | `Ctrl+K`                       | Insert link                    |
-| `Ctrl+Shift+I`                 | Insert pictures                |
+| `Ctrl+Shift+I` (editor)        | Insert pictures or PDFs        |
 | `Esc`                          | Close the editor               |
 
 ## Your data

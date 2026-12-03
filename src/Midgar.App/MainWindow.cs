@@ -301,6 +301,30 @@ internal sealed class MainWindow : Window
         ShowMessage(msg, res.UnmatchedImages > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
     }
 
+    public async Task ImportPdfsAsync(string bookId)
+    {
+        var paths = await Ui.PickFilesAsync(this, [".pdf"]);
+        if (paths.Count == 0) return;
+        var res = Transfer.ImportPdfs(Store, bookId, await Ui.ReadAllAsync(paths));
+        if (res.Chapters.Count == 0)
+        {
+            ShowMessage(res.Errors.FirstOrDefault() ?? "Nothing was imported", InfoBarSeverity.Warning);
+            return;
+        }
+        var msg = $"Added {Ui.Plural(res.Chapters.Count, "PDF")}";
+        if (res.Errors.Count > 0) msg += $" — {Ui.Plural(res.Errors.Count, "file")} skipped (not PDFs)";
+        if (CurrentView is BookView bv) bv.Select(res.Chapters[0].Id, reload: true);
+        ShowMessage(msg);
+    }
+
+    /// <summary>Open a PDF embedded in a chapter on its own screen (Back returns to the chapter).</summary>
+    public void OpenPdf(string attachmentId)
+    {
+        var view = new PdfPageView(this, attachmentId);
+        if (view.Ok) Navigate(view);
+        else ShowMessage("That PDF couldn't be found in the library", InfoBarSeverity.Warning);
+    }
+
     public async Task ExportAsync(IReadOnlyCollection<string>? bookIds, string name)
     {
         if (Store.ListBooks().Count == 0)
@@ -400,11 +424,11 @@ internal sealed class MainWindow : Window
             ("General", [("Ctrl+N", "New book"), ("Ctrl+F", "Search the library"), ("Alt+←", "Back"),
                          ("Ctrl+Shift+B", "Back up library"), ("Ctrl+Q", "Quit")]),
             ("Reading", [("Alt+↑ / Alt+↓", "Previous / next chapter"), ("Ctrl+E", "Edit chapter"),
-                         ("Ctrl+Shift+N", "New chapter"), ("Ctrl+I", "Import Markdown"),
+                         ("Ctrl+Shift+N", "New chapter"), ("Ctrl+I", "Import Markdown"), ("Ctrl+Shift+I", "Import PDFs"),
                          ("Ctrl+= / Ctrl+-", "Text size"), ("F9", "Toggle chapter list"),
                          ("Delete", "Delete chapter")]),
             ("Writing", [("Ctrl+S", "Save"), ("Ctrl+P", "Toggle preview"), ("Ctrl+B / Ctrl+I", "Bold / italic"),
-                         ("Ctrl+K", "Insert link"), ("Ctrl+Shift+I", "Insert pictures"), ("Esc", "Close editor")]),
+                         ("Ctrl+K", "Insert link"), ("Ctrl+Shift+I", "Insert pictures or PDFs"), ("Esc", "Close editor")]),
         };
         var panel = new StackPanel { Spacing = 4, MinWidth = 380 };
         foreach (var (title, items) in groups)

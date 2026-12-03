@@ -33,6 +33,12 @@ internal static class SmokeTest
                 if (!await win.GoBackAsync()) throw new InvalidOperationException("editor refused to close");
             });
             await StepAsync(6, "search", () => { win.FocusSearch(); return Task.CompletedTask; });
+            if (SeedPdf(win.Store, book) is { } pdf)
+            {
+                await StepAsync(7, "pdf chapter", () => win.OpenBookAsync(book, pdf.Chapter));
+                await StepAsync(8, "pdf card", () => win.OpenBookAsync(book, pdf.EmbedChapter));
+                await StepAsync(9, "pdf page", () => { win.OpenPdf(pdf.Attachment); return Task.CompletedTask; });
+            }
             Log("smoke test finished");
             File.WriteAllText(Path.Combine(Dir, "smoke-finished"), "ok");
         }
@@ -47,16 +53,36 @@ internal static class SmokeTest
     {
         Log($"step {n}: {name}");
         var before = ReaderView.LastLoaded;
+        var pdfBefore = PdfViewer.LastLoaded;
         await action();
-        if (name is "reader" or "preview" or "back to book")
+        if (name is "reader" or "preview" or "back to book" or "pdf card")
         {
             for (var i = 0; i < 40 && ReaderView.LastLoaded == before; i++) await Task.Delay(250);
             Log(ReaderView.LastLoaded == before ? "  page did not finish loading within 10 s" : "  page loaded");
+        }
+        if (name is "pdf chapter" or "pdf page")
+        {
+            for (var i = 0; i < 60 && PdfViewer.LastLoaded == pdfBefore; i++) await Task.Delay(250);
+            Log(PdfViewer.LastLoaded == pdfBefore ? "  PDF did not finish loading within 15 s" : "  PDF loaded");
         }
         await Task.Delay(2500);                     // let rendering settle
         File.WriteAllText(Path.Combine(Dir, $"step-{n}.ready"), name);
         var done = Path.Combine(Dir, $"step-{n}.done");
         for (var i = 0; i < 240 && !File.Exists(done); i++) await Task.Delay(500);
+    }
+
+    /// <summary>Adds a PDF chapter and a chapter that embeds the same PDF, from <c>MIDGAR_SMOKE_PDF</c>.</summary>
+    private static (string Chapter, string EmbedChapter, string Attachment)? SeedPdf(Store store, string book)
+    {
+        var path = Environment.GetEnvironmentVariable("MIDGAR_SMOKE_PDF");
+        if (string.IsNullOrEmpty(path) || !File.Exists(path)) { Log("no MIDGAR_SMOKE_PDF; skipping PDF steps"); return null; }
+        var result = Transfer.ImportPdfs(store, book, new[] { (Path.GetFileName(path), File.ReadAllBytes(path)) });
+        if (result.Errors.Count > 0) throw new InvalidOperationException(string.Join("; ", result.Errors));
+        var chapter = result.Chapters[0];
+        var id = Attachments.PdfChapterId(chapter.Content) ?? throw new InvalidOperationException("imported chapter is not a PDF chapter");
+        var embed = store.CreateChapter(book, "Charts and Maps",
+            $"The expedition's atlas is kept with the ship's papers:\n\n{Attachments.Embed("Atlas of the Northern Reach", id)}\n\nOpen it to follow the route.");
+        return (chapter.Id, embed.Id, id);
     }
 
     private static async Task<(string Book, string Chapter)> SeedAsync(Store store)
