@@ -15,8 +15,14 @@ namespace Midgar.Core;
 /// </summary>
 public static class Markdown
 {
-    /// <summary>Image id → data: URI (or null when missing).</summary>
+    /// <summary>Image id → URL for <c>&lt;img src&gt;</c> (or null when missing).</summary>
     public delegate string? ImageResolver(string imageId);
+
+    /// <summary>A non-picture attachment (a PDF) rendered as a card that opens it.</summary>
+    public sealed record EmbedCard(string? PreviewSrc, string Href, string Caption);
+
+    /// <summary>Image id → a card if the attachment isn't a picture (e.g. a PDF), else null.</summary>
+    public delegate EmbedCard? EmbedResolver(string imageId);
 
     private static readonly Regex Fence = new(@"^\s{0,3}(`{3,}|~{3,})([^`]*)$");
     private static readonly Regex Heading = new(@"^\s{0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$");
@@ -28,13 +34,13 @@ public static class Markdown
         .Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;")
         .Replace("\"", "&quot;").Replace("'", "&#39;");
 
-    public static string Render(string? md, ImageResolver? resolver = null)
+    public static string Render(string? md, ImageResolver? resolver = null, EmbedResolver? embeds = null)
     {
         var text = (md ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Replace("\0", "");
         var lines = text.Split('\n')
             .Select(l => Regex.Replace(l, @"^\t+", m => new string(' ', 4 * m.Value.Length)))
             .ToList();
-        return new Renderer(resolver).Blocks(lines);
+        return new Renderer(resolver, embeds).Blocks(lines);
     }
 
     private static int Indent(string line) => line.Length - line.TrimStart(' ').Length;
@@ -46,7 +52,7 @@ public static class Markdown
         return m.Success && m.Index == 0 ? m : Match.Empty;
     }
 
-    private sealed class Renderer(ImageResolver? resolver)
+    private sealed class Renderer(ImageResolver? resolver, EmbedResolver? embeds)
     {
         private static bool IsBlockStart(string line, bool inParagraph)
         {
@@ -257,6 +263,10 @@ public static class Markdown
             var stored = Regex.Match(u, @"^img:([a-z0-9]+)$", RegexOptions.IgnoreCase);
             if (stored.Success)
             {
+                if (embeds?.Invoke(stored.Groups[1].Value) is { } card)   // a PDF: preview card that opens the viewer
+                    return $"<a class=\"embed\" href=\"{Esc(card.Href)}\" title=\"Open\">" +
+                           (card.PreviewSrc != null ? $"<img src=\"{card.PreviewSrc}\" alt=\"{alt}\">" : "") +
+                           $"<span class=\"embed-caption\">{Esc(card.Caption)}</span></a>";
                 var src = resolver?.Invoke(stored.Groups[1].Value);
                 if (string.IsNullOrEmpty(src))
                     return "<span class=\"img-note\">Missing image" + (alt.Length > 0 ? ": " + alt : "") + "</span>";

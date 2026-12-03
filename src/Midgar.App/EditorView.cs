@@ -88,7 +88,7 @@ internal sealed partial class EditorView : IView
         Cmd("\uE738", "Scene break", () => InsertBlock("---"));
         format.PrimaryCommands.Add(new AppBarSeparator());
         Cmd("\uE71B", "Link (Ctrl+K)", InsertLink);
-        Cmd("\uE91B", "Insert pictures (Ctrl+Shift+I) — you can also paste or drop them", () => _ = PickImagesAsync());
+        Cmd("\uE91B", "Insert pictures or PDFs (Ctrl+Shift+I) — you can also paste or drop them", () => _ = PickImagesAsync());
         Grid.SetColumn(format, 1);
         top.Children.Add(format);
 
@@ -319,7 +319,9 @@ internal sealed partial class EditorView : IView
         {
             try
             {
-                var (blob, mime) = await ImageService.PrepareAsync(data, name);
+                var (blob, mime) = Attachments.IsPdf(data)
+                    ? (data, Attachments.PdfMime)                          // PDFs are kept exactly as they are
+                    : await ImageService.PrepareAsync(data, name);
                 var id = _store.AddImage(mime, blob);
                 _session.Add(id);
                 var alt = Regex.Replace(Path.GetFileNameWithoutExtension(name), "[-_]+", " ").Trim();
@@ -338,12 +340,12 @@ internal sealed partial class EditorView : IView
             var insert = lead + string.Join("\r\r", refs) + "\r";
             Replace(start, _text.SelectionLength, insert, start + insert.Length, 0);
         }
-        if (failed > 0) _win.ShowMessage($"{Ui.Plural(failed, "file")} couldn't be read as a picture", InfoBarSeverity.Warning);
+        if (failed > 0) _win.ShowMessage($"{Ui.Plural(failed, "file")} couldn't be read as a picture or PDF", InfoBarSeverity.Warning);
     }
 
     private async Task PickImagesAsync()
     {
-        var paths = await Ui.PickFilesAsync(_win, Images.Extensions);
+        var paths = await Ui.PickFilesAsync(_win, [.. Images.Extensions, ".pdf"]);
         if (paths.Count > 0) await InsertImagesAsync(await Ui.ReadAllAsync(paths));
     }
 

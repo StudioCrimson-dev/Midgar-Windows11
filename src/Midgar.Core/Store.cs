@@ -337,6 +337,14 @@ public sealed partial class Store : IDisposable
         return (r.GetString(0), (byte[])r.GetValue(1));
     }
 
+    /// <summary>(mime, size in bytes) without loading the data — cheap enough for list rows.</summary>
+    public (string Mime, long Size)? ImageInfo(string id)
+    {
+        using var cmd = Cmd("SELECT mime, length(data) FROM images WHERE id=$id", ("$id", id));
+        using var r = cmd.ExecuteReader();
+        return r.Read() ? (r.GetString(0), r.GetInt64(1)) : null;
+    }
+
     /// <summary>Forget uploads from a finished/cancelled session and delete them if unused.</summary>
     public void DiscardPending(IEnumerable<string> ids)
     {

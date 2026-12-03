@@ -113,6 +113,8 @@ public static partial class Transfer
         var all = files.ToList();
         var md = all.Where(f => IsMarkdown(f.Name)).OrderBy(f => f.Name, Natural).ToList();
         var imgs = all.Where(f => Images.MimeFromName(f.Name) != null).ToList();
+        // PDFs are recognised by content, so files other apps exported as "<id>.bin" still match.
+        var pdfs = all.Where(f => !IsMarkdown(f.Name) && Images.MimeFromName(f.Name) == null && Attachments.IsPdf(f.Data)).ToList();
         var result = new ImportResult();
         if (md.Count == 0)
         {
@@ -137,6 +139,13 @@ public static partial class Transfer
             }
         }
 
+        foreach (var (name, data) in pdfs)          // stored untouched — never re-encoded
+        {
+            var id = store.AddImage(Attachments.PdfMime, data);
+            session.Add(id);
+            map[System.IO.Path.GetFileName(name).ToLowerInvariant()] = id;
+        }
+
         foreach (var (name, data) in md)
         {
             try
@@ -153,6 +162,27 @@ public static partial class Transfer
             }
         }
         store.DiscardPending(session);   // anything not referenced by an imported chapter goes
+        return result;
+    }
+
+    /// <summary>Add each PDF as its own chapter, keeping the file byte-for-byte. <paramref name="titleOf"/>
+    /// may supply a title (e.g. from the PDF's metadata); otherwise the file name is used.</summary>
+    public static ImportResult ImportPdfs(Store store, string bookId, IEnumerable<(string Name, byte[] Data)> files,
+                                          Func<byte[], string, string?>? titleOf = null)
+    {
+        var result = new ImportResult();
+        foreach (var (name, data) in files.OrderBy(f => f.Name, Natural))
+        {
+            var baseName = System.IO.Path.GetFileName(name);
+            if (!Attachments.IsPdf(data))
+            {
+                result.Errors.Add($"{baseName}: not a PDF");
+                continue;
+            }
+            var title = titleOf?.Invoke(data, baseName) ?? Attachments.TitleFromFileName(baseName);
+            var id = store.AddImage(Attachments.PdfMime, data);
+            result.Chapters.Add(store.CreateChapter(bookId, title, Attachments.Embed(title, id)));
+        }
         return result;
     }
 

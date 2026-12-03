@@ -26,6 +26,7 @@ internal sealed class BookView : IView, IRebuildable
     private readonly ObservableCollection<ChapterRow> _rows = [];
     private readonly Grid _content = new();
     private readonly ReaderView _reader;
+    private readonly PdfViewer _pdf;
     private readonly Grid _welcome = new();
     private readonly TextBlock _chapterTitle = new() { Style = Theme.Style("SubtitleTextBlockStyle"), TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock _chapterSub = Ui.Text("", "CaptionTextBlockStyle", secondary: true);
@@ -57,6 +58,8 @@ internal sealed class BookView : IView, IRebuildable
         var bookMenu = new MenuFlyout();
         bookMenu.Items.Add(Ui.MenuItem("Edit details…", "\uE70F", () => _ = win.EditBookAsync(BookId)));
         bookMenu.Items.Add(Ui.MenuItem("Import Markdown…", "\uE8B5", () => _ = win.ImportMarkdownAsync(BookId), VirtualKey.I, VirtualKeyModifiers.Control));
+        bookMenu.Items.Add(Ui.MenuItem("Import PDFs…", "\uEA90", () => _ = win.ImportPdfsAsync(BookId), VirtualKey.I,
+                                       VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift));
         bookMenu.Items.Add(Ui.MenuItem("Export as Markdown…", "\uEDE1", () => _ = win.ExportAsync([BookId], _book.Title)));
         bookMenu.Items.Add(new MenuFlyoutSeparator());
         bookMenu.Items.Add(Ui.MenuItem("Delete book…", "\uE74D", () => _ = win.DeleteBookAsync(BookId)));
@@ -133,7 +136,10 @@ internal sealed class BookView : IView, IRebuildable
         bar.Children.Add(tools);
         _content.Children.Add(bar);
 
-        _reader = new ReaderView(_store) { OnPager = d => Step(d == "prev" ? -1 : 1) };
+        _reader = new ReaderView(_store) { OnPager = d => Step(d == "prev" ? -1 : 1), OnOpenPdf = win.OpenPdf };
+        _pdf = new PdfViewer(win) { Visibility = Visibility.Collapsed };
+        Grid.SetRow(_pdf, 1);
+        _content.Children.Add(_pdf);
         Grid.SetRow(_reader, 1);
         _content.Children.Add(_reader);
         Grid.SetRow(_welcome, 1);
@@ -157,6 +163,7 @@ internal sealed class BookView : IView, IRebuildable
         Ui.Shortcut(_split, VirtualKey.PageUp, VirtualKeyModifiers.Control, () => Step(-1));
         Ui.Shortcut(_split, VirtualKey.PageDown, VirtualKeyModifiers.Control, () => Step(+1));
         Ui.Shortcut(_split, VirtualKey.I, VirtualKeyModifiers.Control, () => _ = win.ImportMarkdownAsync(BookId));
+        Ui.Shortcut(_split, VirtualKey.I, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = win.ImportPdfsAsync(BookId));
         Ui.Shortcut(_split, (VirtualKey)187, VirtualKeyModifiers.Control, () => _reader.SetZoom(_reader.Zoom + 0.1));
         Ui.Shortcut(_split, (VirtualKey)189, VirtualKeyModifiers.Control, () => _reader.SetZoom(_reader.Zoom - 0.1));
         Ui.Shortcut(_split, VirtualKey.Number0, VirtualKeyModifiers.Control, () => _reader.SetZoom(1.0));
@@ -197,7 +204,7 @@ internal sealed class BookView : IView, IRebuildable
         _reloading = true;
         _rows.Clear();
         var n = 0;
-        foreach (var c in _chapters) _rows.Add(new ChapterRow(c, c.IsInfo ? null : ++n));
+        foreach (var c in _chapters) _rows.Add(new ChapterRow(c, c.IsInfo ? null : ++n, PdfOf(c) != null));
         _reloading = false;
         if (_currentId != null && _chapters.All(c => c.Id != _currentId)) _currentId = null;
         ShowChapter(_currentId);
@@ -217,6 +224,10 @@ internal sealed class BookView : IView, IRebuildable
         if (reload) Reload();
         else ShowChapter(_currentId);
     }
+
+    /// <summary>The attachment id if this chapter is a PDF chapter (its whole text is one PDF embed).</summary>
+    private string? PdfOf(Chapter c) =>
+        Attachments.PdfChapterId(c.Content) is { } id && _store.ImageInfo(id) is { Mime: Attachments.PdfMime } ? id : null;
 
     private int Index() => _chapters.FindIndex(c => c.Id == _currentId);
 
@@ -253,6 +264,7 @@ internal sealed class BookView : IView, IRebuildable
             _welcome.Children.Add(panel);
             _welcome.Visibility = Visibility.Visible;
             _reader.Visibility = Visibility.Collapsed;
+            _pdf.Visibility = Visibility.Collapsed;
             if (_split.DisplayMode == SplitViewDisplayMode.Overlay) _split.IsPaneOpen = true;
             return;
         }
@@ -261,11 +273,21 @@ internal sealed class BookView : IView, IRebuildable
         var number = _chapters.Take(idx + 1).Count(c => !c.IsInfo);
         _chapterTitle.Text = ch.Title;
         _chapterSub.Text = ch.IsInfo ? "Information" : $"Chapter {number}";
-        _reader.Show(ch.IsInfo ? "Information" : $"Chapter {number}", ch.Title, ch.Content,
-                     idx > 0 ? _chapters[idx - 1].Title : null,
-                     idx + 1 < _chapters.Count ? _chapters[idx + 1].Title : null);
         _welcome.Visibility = Visibility.Collapsed;
-        _reader.Visibility = Visibility.Visible;
+        if (PdfOf(ch) is { } pdfId && _pdf.Load(pdfId, ch.Title))
+        {
+            _chapterSub.Text += " · PDF";
+            _reader.Visibility = Visibility.Collapsed;
+            _pdf.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            _reader.Show(ch.IsInfo ? "Information" : $"Chapter {number}", ch.Title, ch.Content,
+                         idx > 0 ? _chapters[idx - 1].Title : null,
+                         idx + 1 < _chapters.Count ? _chapters[idx + 1].Title : null);
+            _pdf.Visibility = Visibility.Collapsed;
+            _reader.Visibility = Visibility.Visible;
+        }
         if (_split.DisplayMode == SplitViewDisplayMode.Overlay) _split.IsPaneOpen = false;
     }
 
@@ -311,7 +333,7 @@ internal sealed class ChapterRow : Grid
 {
     public Chapter Chapter { get; }
 
-    public ChapterRow(Chapter chapter, int? number)
+    public ChapterRow(Chapter chapter, int? number, bool isPdf = false)
     {
         Chapter = chapter;
         Padding = new Thickness(4, 6, 4, 6);
@@ -328,6 +350,23 @@ internal sealed class ChapterRow : Grid
         ToolTipService.SetToolTip(title, chapter.Title);
         Grid.SetColumn(title, 1);
         Children.Add(title);
+        var pills = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(pills, 2);
+        Children.Add(pills);
+        if (isPdf)
+        {
+            var pdf = new Border
+            {
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(7, 1, 7, 2),
+                Margin = new Thickness(8, 0, 0, 0),
+                Background = Theme.Brush("SystemFillColorCriticalBackgroundBrush"),
+                Child = new TextBlock { Text = "PDF", FontSize = 10, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                                        Foreground = Theme.Brush("SystemFillColorCriticalBrush") },
+            };
+            ToolTipService.SetToolTip(pdf, "PDF document");
+            pills.Children.Add(pdf);
+        }
         if (chapter.IsInfo)
         {
             var pill = new Border
@@ -341,8 +380,7 @@ internal sealed class ChapterRow : Grid
                                         Foreground = Theme.Brush("TextOnAccentFillColorPrimaryBrush") },
             };
             ToolTipService.SetToolTip(pill, "Information chapter");
-            Grid.SetColumn(pill, 2);
-            Children.Add(pill);
+            pills.Children.Add(pill);
         }
     }
 }

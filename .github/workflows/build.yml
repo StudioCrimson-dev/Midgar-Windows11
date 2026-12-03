@@ -65,6 +65,7 @@ jobs:
           New-Item -ItemType Directory -Force $data, shots | Out-Null
           $env:MIDGAR_DATA_DIR = $data
           $env:MIDGAR_SMOKE = "1"
+          $env:MIDGAR_SMOKE_PDF = (Resolve-Path "tests\Midgar.Core.Tests\Fixtures\sample.pdf").Path
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           function Shot([string]$name) {
             $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -86,7 +87,7 @@ jobs:
           }
           Get-ChildItem publish -File | Where-Object { $_.Extension -in ".pri", ".exe", ".xbf" -or $_.Name -like "Microsoft.UI.Xaml*" -or $_.Name -like "*WebView2*" } | Format-Table Name, Length
           $p = Start-Process publish\Midgar.exe -PassThru
-          $names = "1-library", "2-reader", "3-editor", "4-preview", "5-back-to-book", "6-search"
+          $names = "1-library", "2-reader", "3-editor", "4-preview", "5-back-to-book", "6-search", "7-pdf-chapter", "8-pdf-card", "9-pdf-page"
           try {
             for ($n = 1; $n -le $names.Count; $n++) {
               $deadline = (Get-Date).AddSeconds(120)
